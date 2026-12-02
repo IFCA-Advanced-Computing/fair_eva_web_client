@@ -33,3 +33,8 @@ logo_image = logo_fair_eosc.png
 # Development mode settings
 dev_mode = false
 sample_file = fair_eva_web_client/data/salida_new.json
+
+# Key that signs the session cookie and the CSRF tokens. Use a long random
+# value, e.g. python -c "import secrets; print(secrets.token_hex(32))".
+# If empty, a random key is generated at startup (single process only).
+secret_key =

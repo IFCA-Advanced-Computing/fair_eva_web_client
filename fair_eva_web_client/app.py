@@ -17,6 +17,7 @@ import importlib
 import json
 import os
 import re
+import secrets
 import sys
 import tempfile
 import uuid
@@ -101,6 +102,9 @@ class Settings:
         "FAIR_EVA_REPORTS_DIR",
         os.path.join(tempfile.gettempdir(), "fair_eva_web_client_reports"),
     )
+    # Signs the session cookie and the CSRF tokens. Empty means a random key
+    # per process (fine for a single process; set it when running several).
+    secret_key: str = os.getenv("FAIR_EVA_SECRET_KEY", "")
 
 
 def apply_ini_overrides(cfg: Settings, config_path: str) -> None:
@@ -147,6 +151,8 @@ def apply_ini_overrides(cfg: Settings, config_path: str) -> None:
         cfg.sample_file = section.get("sample_file", cfg.sample_file)
     if section.get("dev_mode") is not None:
         cfg.dev_mode = section.getboolean("dev_mode", fallback=cfg.dev_mode)
+    if section.get("secret_key"):
+        cfg.secret_key = section.get("secret_key")
 
 
 ###############################################################################
@@ -912,7 +918,7 @@ def create_app(config: Optional[Settings] = None) -> Flask:
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
     app.config.update(
     {
-        "SECRET_KEY": "sdafasfwefq3egthyjtyhwef",
+        "SECRET_KEY": cfg.secret_key or secrets.token_hex(32),
         "TESTING": True,
         "DEBUG": True,
         "FLASK_DEBUG": 1,
@@ -933,8 +939,12 @@ def create_app(config: Optional[Settings] = None) -> Flask:
     app.config["EVALUATION_MODE"] = cfg.evaluation_mode
     app.config["TITLE"] = cfg.title
     app.config["LOGO_URL"] = cfg.logo_url
+    if not cfg.secret_key:
+        app.logger.warning(
+            "No secret_key configured: using a random key for this process. "
+            "Set secret_key (or FAIR_EVA_SECRET_KEY) when running more than one process."
+        )
     babel = Babel(app)
-    app.secret_key = "super-secret"  # Necesario para CSRF en Flask-WTF
 
 
     @app.before_request
@@ -1022,7 +1032,6 @@ def create_app(config: Optional[Settings] = None) -> Flask:
             ("oai_pmh", "OAI-PMH"),
             ("ai4os", "AI4EOSC Plugin"),
         ]
-    app.config.setdefault("SECRET_KEY", "dev-change-me")       # Necesario para CSRF de Flask-WTF
     app.config.setdefault("WTF_CSRF_ENABLED", True)
     app.config.setdefault("BABEL_DEFAULT_LOCALE", "en")
 
